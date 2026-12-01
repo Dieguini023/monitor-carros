@@ -124,7 +124,7 @@ class ServicioRevision : Service() {
         for (i in 0 until arr.length()) {
             val o: JSONObject = arr.getJSONObject(i)
             val id = o.getString("id")
-            if (!foto.containsKey(id)) {
+            if (!foto.containsKey(id) && store.pasaFiltro(o)) {
                 nuevos.put(o)
                 if (foto.isNotEmpty()) {
                     val p = o.optString("p")
@@ -137,18 +137,20 @@ class ServicioRevision : Service() {
             if (!vistos.containsKey(id)) vistos[id] = ahora
         }
         store.guardarVistos(vistos, "vistosWeb0")
-        store.registrarFichas(arr)
+        val filtrados = JSONArray()
+        for (i in 0 until arr.length()) if (store.pasaFiltro(arr.getJSONObject(i))) filtrados.put(arr.getJSONObject(i))
+        store.registrarFichas(filtrados)
         store.ultimaRevision = hora
         val desde = if (anterior.isNotBlank()) " desde las $anterior" else ""
 
         when {
             foto.isEmpty() -> Notifier.resultado(
                 this, "✅ Primera revisión lista",
-                "Guardé ${arr.length()} carros publicados hoy. Desde la próxima le aviso solo lo nuevo.",
+                "Guardé ${filtrados.length()} carros publicados hoy que cumplen sus ajustes. Desde la próxima le aviso solo lo nuevo.",
                 false, abrirApp(false),
             )
             nuevos.length() == 0 -> Notifier.resultado(
-                this, "Nada nuevo$desde", "Revisado a las $hora · ${arr.length()} carros hoy, todos ya vistos.",
+                this, "Nada nuevo$desde", "Revisado a las $hora · ${filtrados.length()} carros hoy que cumplen sus ajustes, todos ya vistos.",
                 false, abrirApp(false),
             )
             else -> {

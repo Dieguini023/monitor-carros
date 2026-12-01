@@ -152,6 +152,59 @@ class Store(ctx: Context) {
         return lista
     }
 
+    var anioDesde: Int
+        get() = p.getInt("anioDesde", 0)
+        set(v) {
+            p.edit().putInt("anioDesde", v).apply()
+        }
+
+    var anioHasta: Int
+        get() = p.getInt("anioHasta", 0)
+        set(v) {
+            p.edit().putInt("anioHasta", v).apply()
+        }
+
+    var marcasSi: String
+        get() = s("marcasSi")
+        set(v) = put("marcasSi", v)
+
+    var marcasNo: String
+        get() = s("marcasNo")
+        set(v) = put("marcasNo", v)
+
+    private fun lista(t: String) = t.split(",", ";", "\n").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+    /** Modelo (año) del carro según sus datos o su título; null si no se sabe. */
+    fun anioDe(o: JSONObject): Int? {
+        val rx = Regex("\\b(19[5-9]\\d|20[0-4]\\d)\\b")
+        return (rx.find(o.optString("a")) ?: rx.find(o.optString("t")))?.value?.toIntOrNull()
+    }
+
+    /** ¿El carro cumple modelo y marcas de Ajustes? Los guardados a mano de Marketplace siempre pasan. */
+    fun pasaFiltro(o: JSONObject): Boolean {
+        if (o.optString("f") == "Marketplace") return true
+        val anio = anioDe(o)
+        if (anio != null) {
+            if (anioDesde > 0 && anio < anioDesde) return false
+            if (anioHasta > 0 && anio > anioHasta) return false
+        }
+        val t = o.optString("t").lowercase()
+        if (lista(marcasNo).any { t.contains(it) }) return false
+        val si = lista(marcasSi)
+        if (si.isNotEmpty() && si.none { t.contains(it) }) return false
+        return true
+    }
+
+    fun resumenFiltro(): String {
+        val partes = mutableListOf<String>()
+        if (anioDesde > 0 || anioHasta > 0) {
+            partes.add("Modelo " + (if (anioDesde > 0) "$anioDesde" else "…") + "–" + (if (anioHasta > 0) "$anioHasta" else "…"))
+        }
+        if (marcasSi.isNotBlank()) partes.add(marcasSi)
+        if (marcasNo.isNotBlank()) partes.add("sin " + marcasNo)
+        return partes.joinToString(" · ")
+    }
+
     var plantilla: String
         get() = s("plantilla", Mensajes.PLANTILLA).let { if (it == Mensajes.PLANTILLA_VIEJA) Mensajes.PLANTILLA else it }
         set(v) = put("plantilla", v)

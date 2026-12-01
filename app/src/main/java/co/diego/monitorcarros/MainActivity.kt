@@ -423,7 +423,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun construirInicio() {
         inicio.removeAllViews()
-        val todas = store.fichas()
+        val todas = store.fichas().filter { store.pasaFiltro(it) }
         val cal = Calendar.getInstance()
         cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0)
         val hoy = todas.count { it.optLong("d") >= cal.timeInMillis }
@@ -463,6 +463,8 @@ class MainActivity : AppCompatActivity() {
         hero.background = hf
         hero.addView(Estilo.texto(this, "ZONA ACTIVA", 10.5f, Estilo.CIAN, true).also { it.letterSpacing = 0.2f })
         hero.addView(Estilo.texto(this, "${store.departamento} · ${Revision.pesos(store.precioMin)} – ${Revision.pesos(store.precioMax)}", 16f, Color.WHITE, true))
+        val rf = store.resumenFiltro()
+        if (rf.isNotBlank()) hero.addView(Estilo.texto(this, rf, 12.5f, Estilo.GRIS).also { it.setPadding(0, d(3f), 0, 0) })
         hero.addView(Estilo.espacio(this, 14f))
         val stats = LinearLayout(this)
         stats.orientation = LinearLayout.HORIZONTAL
@@ -900,7 +902,7 @@ class MainActivity : AppCompatActivity() {
             1 -> cal.timeInMillis - 4L * 24 * 3600 * 1000
             else -> 0L
         }
-        val todasSin = store.fichas().filter { it.optLong("d") >= desdeMs }
+        val todasSin = store.fichas().filter { it.optLong("d") >= desdeMs && store.pasaFiltro(it) }
         val todas = when (filtro) {
             1 -> todasSin.filter { it.has("s") && it.optString("s").isBlank() && !esMarketplace(it) }
             2 -> todasSin.filter { !esMarketplace(it) }
@@ -1115,7 +1117,7 @@ class MainActivity : AppCompatActivity() {
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val id = o.getString("id")
-                if (!foto.containsKey(id)) {
+                if (!foto.containsKey(id) && store.pasaFiltro(o)) {
                     nuevos.add(o)
                     if (!vistos.containsKey(id) && !primera) {
                         val p = o.optString("p")
@@ -1128,7 +1130,9 @@ class MainActivity : AppCompatActivity() {
                 if (!vistos.containsKey(id)) vistos[id] = ahora
             }
             store.guardarVistos(vistos, clave())
-            store.registrarFichas(arr)
+            val filtrados = JSONArray()
+            for (i in 0 until arr.length()) if (store.pasaFiltro(arr.getJSONObject(i))) filtrados.put(arr.getJSONObject(i))
+            store.registrarFichas(filtrados)
             if (pestana == 0) store.ultimaRevision = hora
 
             val desde = if (anterior.isNotBlank()) " desde las $anterior" else ""
@@ -1138,11 +1142,11 @@ class MainActivity : AppCompatActivity() {
                 when {
                     primera -> {
                         prepararLista("✅ Primera revisión", 0)
-                        lista.addView(vacio("Guardé ${arr.length()} carros publicados hoy.\nDesde la próxima vez le muestro solo los nuevos."))
+                        lista.addView(vacio("Guardé ${filtrados.length()} carros publicados hoy que cumplen sus ajustes.\nDesde la próxima vez le muestro solo los nuevos."))
                     }
                     nuevos.isEmpty() -> {
                         prepararLista("Nada nuevo", 0)
-                        lista.addView(vacio("Sin carros nuevos$desde.\n${arr.length()} publicados hoy, todos ya vistos."))
+                        lista.addView(vacio("Sin carros nuevos$desde.\n${filtrados.length()} publicados hoy que cumplen sus ajustes, todos ya vistos."))
                     }
                     else -> {
                         prepararLista("🆕 ${nuevos.size} nuevo(s)$desde", 0)

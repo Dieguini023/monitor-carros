@@ -84,6 +84,13 @@ class AjustesActivity : AppCompatActivity() {
         val etMax = campo("Precio máximo", store.precioMax.toString(), true)
         val etIntervalo = campo("Recordatorio / revisión automática cada (minutos; 0 = apagado)", store.intervalo.toString(), true)
 
+        texto("Modelo y marcas", 17f, true)
+        texto("Solo se le avisa y se muestran los carros que cumplan esto. Deje vacío lo que no quiera limitar.", 12f)
+        val etAnioDesde = campo("Modelo desde (año, ej. 2020)", if (store.anioDesde > 0) store.anioDesde.toString() else "", true)
+        val etAnioHasta = campo("Modelo hasta (año, ej. 2024)", if (store.anioHasta > 0) store.anioHasta.toString() else "", true)
+        val etMarcasSi = campo("Marcas que me interesan (separadas por coma; vacío = todas)", store.marcasSi)
+        val etMarcasNo = campo("Marcas que NO quiero (ej. Volkswagen)", store.marcasNo)
+        texto("Mensajes", 17f, true)
         val etPlantilla = campo("Mensaje para vendedores ({saludo}, {carro}, {fuente}, {precio} se llenan solos)", store.plantilla)
         etPlantilla.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         etPlantilla.minLines = 4
@@ -91,6 +98,10 @@ class AjustesActivity : AppCompatActivity() {
         val etHasta = campo("Recordatorio hasta la hora (1-24)", store.horaFin.toString(), true)
 
         boton("Guardar") {
+            store.anioDesde = etAnioDesde.text.toString().toIntOrNull() ?: 0
+            store.anioHasta = etAnioHasta.text.toString().toIntOrNull() ?: 0
+            store.marcasSi = etMarcasSi.text.toString().trim()
+            store.marcasNo = etMarcasNo.text.toString().trim()
             store.plantilla = etPlantilla.text.toString().trim().ifBlank { Mensajes.PLANTILLA }
             store.horaInicio = (etDesde.text.toString().toIntOrNull() ?: 6).coerceIn(0, 23)
             store.horaFin = (etHasta.text.toString().toIntOrNull() ?: 21).coerceIn(1, 24)
