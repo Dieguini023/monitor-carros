@@ -14,7 +14,9 @@ object Fuentes {
     val JS_CARROYA = """
         (function(){
           function hash(x){var h=0;for(var i=0;i<x.length;i++){h=((h<<5)-h)+x.charCodeAt(i);h|=0;}return Math.abs(h);}
-          var RX=/\$\s?(\d{1,3}(?:\.\d{3}){2,})/, RXG=/\$\s?\d{1,3}(?:\.\d{3}){2,}/g;
+          var RX=/\$\s?(\d{2,3}(?:\.\d{3}){2})(?!\d)/, RXG=/\$\s?\d{2,3}(?:\.\d{3}){2}(?!\d)/g;
+          var MARCAS=/(chevrolet|renault|mazda|kia|toyota|nissan|hyundai|ford|volkswagen|suzuki|honda|mitsubishi|jeep|bmw|mercedes|audi|peugeot|citro[eë]n|fiat|byd|jac|chery|subaru|volvo|dodge|ram|mini|ssangyong|kgm|dfsk|great wall|haval|mg|seat|skoda|land rover|porsche|lexus|chrysler|changan|jetour|foton|isuzu|daihatsu|cupra|tesla|geely|gwm|baic)/i;
+          var NO=/(certificad|destacad|financ|cuota|nuevo|usado|oferta|precio|vendid|reserv|garant|ver m[aá]s|contactar|whatsapp)/i;
           function cuantos(el){return ((el.innerText||'').match(RXG)||[]).length;}
           var out=[], seen={}, usados=[];
           var all=document.body?document.body.querySelectorAll('*'):[];
@@ -30,14 +32,17 @@ object Fuentes {
             usados.push(card);
             var ct=card.innerText||''; if(ct.length<15 || ct.length>1200) continue;
             var lines=ct.split('\n').map(function(x){return x.trim();}).filter(function(x){return x.length>0&&x.length<90;});
-            var p='',t='',yr='',km='',loc='';
+            var p='',t='',yr='',km='',loc='',tAlt='';
             lines.forEach(function(l){
               if(!p){ var pm=l.match(RX); if(pm){ p=pm[1]; return; } }
               if(!km && /\bkm\b/i.test(l) && /\d/.test(l)){ km=l; return; }
               if(!yr){ var ym=l.match(/^(19|20)\d{2}$/); if(ym){ yr=l; return; } }
-              if(!t && l.length>4 && !/^[\d$]/.test(l) && !/km/i.test(l)){ t=l; return; }
-              if(!loc && l.length>3 && !/^[\d$]/.test(l)) loc=l;
+              if(/^[\d$]/.test(l) || /km/i.test(l) || l.length<4) return;
+              if(!t && MARCAS.test(l) && !NO.test(l)){ t=l; return; }
+              if(!tAlt && !NO.test(l)){ tAlt=l; return; }
+              if(!loc && !NO.test(l)) loc=l;
             });
+            if(!t) t=tAlt; else if(!loc && tAlt && tAlt!==t) loc=tAlt;
             if(!t || !p) continue;
             if(!yr){ var y2=(t+' '+ct).match(/\b(19[5-9]\d|20[0-4]\d)\b/); if(y2) yr=y2[1]; }
             var a=card.querySelector('a[href]')||card.closest('a[href]');
@@ -60,6 +65,9 @@ object Fuentes {
         Paso("TuCarro", TuCarro.url(store, 1), MainActivity.JS_LISTA, "vistosWeb0", "carros.tucarro.com.co"),
         Paso("CarroYa", "https://www.carroya.com/carros-y-camionetas/usado/${ciudad(store)}", JS_CARROYA, "vistosCY", "carroya.com"),
     )
+
+    /** Baja hasta el final para que la página cargue más carros antes de leer. */
+    const val JS_BAJAR = "window.scrollTo(0, document.body ? document.body.scrollHeight : 0); true"
 
     class Resultado(val filtrados: JSONArray, val nuevos: List<JSONObject>, val primera: Boolean)
 

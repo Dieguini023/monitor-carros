@@ -50,6 +50,7 @@ class ServicioRevision : Service() {
         terminado = false
 
         val store = Store(this)
+        store.reiniciarCarroYaUnaVez()
         pasos = Fuentes.pasos(store)
         pasoIdx = 0
         fotos.clear()
@@ -82,6 +83,7 @@ class ServicioRevision : Service() {
                 if (url.contains(paso.marca)) {
                     h.removeCallbacksAndMessages(TOKEN)
                     intentos = 0
+                    bajadas = 0
                     h.postAtTime({ analizarPaso(store) }, TOKEN, android.os.SystemClock.uptimeMillis() + if (paso.nombre == "CarroYa") 3500 else 2000)
                 }
             }
@@ -116,8 +118,16 @@ class ServicioRevision : Service() {
         web?.loadUrl(paso.url)
     }
 
+    private var bajadas = 0
+
     private fun analizarPaso(store: Store) {
         val paso = pasos.getOrNull(pasoIdx) ?: return
+        if (paso.nombre == "CarroYa" && bajadas < 4) {
+            bajadas++
+            web?.evaluateJavascript(Fuentes.JS_BAJAR, null)
+            h.postAtTime({ analizarPaso(store) }, TOKEN, android.os.SystemClock.uptimeMillis() + 1500)
+            return
+        }
         web?.evaluateJavascript(paso.js) { res ->
             if (terminado || pasos.getOrNull(pasoIdx) != paso) return@evaluateJavascript
             val arr = try {

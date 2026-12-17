@@ -217,6 +217,13 @@ class Store(ctx: Context) {
         get() = s("diagnostico")
         set(v) = put("diagnostico", v.take(6000))
 
+    /** v2.3.3: CarroYa empieza de cero (la primera lectura de prueba solo tomó 1 carro). */
+    fun reiniciarCarroYaUnaVez() {
+        if (p.getBoolean("cyReiniciado233", false)) return
+        p.edit().remove("vistosCY").putBoolean("cyReiniciado233", true).commit()
+        fichas().filter { it.optString("f") == "CarroYa" }.forEach { quitarFicha(it.optString("id")) }
+    }
+
     var ultimosNuevos: String
         get() = s("ultimosNuevos", "[]")
         set(v) = put("ultimosNuevos", v)

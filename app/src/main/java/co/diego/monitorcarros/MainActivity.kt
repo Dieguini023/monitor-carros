@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
             WorkManager.getInstance(this).cancelUniqueWork("monitor")
             store.migrado05 = true
         }
+        store.reiniciarCarroYaUnaVez()
         if (!store.migrado06) {
             store.intervalo = 30
             Programador.programar(this)
@@ -210,6 +211,7 @@ class MainActivity : AppCompatActivity() {
                     if (paso != null && url.contains(paso.marca)) {
                         handler.removeCallbacksAndMessages(null)
                         intentosPaso = 0
+                        bajadas = 0
                         handler.postDelayed({ analizarPaso() }, if (paso.nombre == "CarroYa") 3500 else 1800)
                     }
                 } else if (url.contains("carros.tucarro.com.co") || url.contains("carros.mercadolibre.com.co")) {
@@ -883,6 +885,7 @@ class MainActivity : AppCompatActivity() {
         nuevosRev.clear()
         resumenRev.clear()
         anteriorRev = store.ultimaRevision
+        store.diagnostico = ""
         prepararLista("Revisando…", 0)
         mostrarCargando()
         tituloWeb.text = "Revisión"
@@ -920,8 +923,16 @@ class MainActivity : AppCompatActivity() {
         web.loadUrl(paso.url)
     }
 
+    private var bajadas = 0
+
     private fun analizarPaso() {
         val paso = pasos.getOrNull(pasoIdx) ?: return
+        if (paso.nombre == "CarroYa" && bajadas < 4) {
+            bajadas++
+            web.evaluateJavascript(Fuentes.JS_BAJAR, null)
+            handler.postDelayed({ analizarPaso() }, 1500)
+            return
+        }
         web.evaluateJavascript(paso.js) { res ->
             if (!modoRevision || pasos.getOrNull(pasoIdx) != paso) return@evaluateJavascript
             val arr = try {
