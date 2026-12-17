@@ -141,7 +141,7 @@ class ServicioRevision : Service() {
                 return@evaluateJavascript
             }
             if (arr.length() > 0) leidos++
-            resumen.add(if (arr.length() == 0) "${paso.nombre}: sin resultados leídos" else "${paso.nombre}: ${arr.length()} leídos")
+            resumen.add(if (arr.length() == 0) "${paso.nombre}: sin resultados leídos" else "${paso.nombre}: leí ${arr.length()}")
             val r = Fuentes.procesar(store, paso, arr, fotos[paso.clave] ?: emptyMap())
             if (r.primera && arr.length() > 0) primeras++
             r.nuevos.forEach { n -> if (nuevos.none { it.optString("id") == n.optString("id") }) nuevos.add(n) }

@@ -956,8 +956,8 @@ class MainActivity : AppCompatActivity() {
             resumenRev.add(
                 when {
                     arr.length() == 0 -> "${paso.nombre}: sin resultados leídos"
-                    r.primera -> "${paso.nombre}: primera revisión, guardé ${r.filtrados.length()}"
-                    else -> "${paso.nombre}: ${r.filtrados.length()} que cumplen, ${r.nuevos.size} nuevos"
+                    r.primera -> "${paso.nombre}: leí ${arr.length()}, ${r.filtrados.length()} cumplen sus ajustes (primera revisión)"
+                    else -> "${paso.nombre}: leí ${arr.length()}, ${r.filtrados.length()} cumplen, ${r.nuevos.size} nuevos"
                 },
             )
             if (paso.nombre == "TuCarro" && r.nuevos.isNotEmpty()) {
