@@ -199,6 +199,15 @@ class Store(ctx: Context) {
         return true
     }
 
+    /** Para la revisión de Marketplace: precio de Ajustes (sin precio o $1 no pasa), modelo y marcas. */
+    fun pasaFiltroMarketplace(o: JSONObject): Boolean {
+        val precio = o.optString("p").filter { it.isDigit() }.toLongOrNull() ?: return false
+        if (precio < precioMin || precio > precioMax) return false
+        val copia = JSONObject(o.toString())
+        copia.put("f", "Revision")
+        return pasaFiltro(copia)
+    }
+
     fun resumenFiltro(): String {
         val partes = mutableListOf<String>()
         if (anioDesde > 0 || anioHasta > 0) {

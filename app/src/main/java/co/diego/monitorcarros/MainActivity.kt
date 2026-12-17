@@ -224,7 +224,12 @@ class MainActivity : AppCompatActivity() {
         val marcoWeb = FrameLayout(this)
         marcoWeb.addView(web, FrameLayout.LayoutParams(-1, -1))
         botonGuardar = Estilo.boton(this, "⭐ Guardar en Detectados", true) {
-            if (web.url.orEmpty().contains("/marketplace/item/")) guardarMarketplace() else guardarSeleccionados()
+            val u = web.url.orEmpty()
+            when {
+                u.contains("/marketplace/item/") -> guardarMarketplace()
+                modoSeleccion -> guardarSeleccionados()
+                else -> revisarMarketplace()
+            }
         }
         botonGuardar.textSize = 15f
         val pb = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -710,9 +715,9 @@ class MainActivity : AppCompatActivity() {
     /** Desde la notificación: Marketplace de hoy con "Seleccionar varios" ya activo. */
     private fun marketplaceSeleccion() {
         diasMarket = 1
-        modoSeleccion = true
+        modoSeleccion = false
         abrir(2)
-        android.widget.Toast.makeText(this, "Toque los carros que le interesan y luego “⭐ Guardar seleccionados”", android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(this, "Ponga sus filtros, baje para cargar carros y toque “🔍 Revisar Marketplace”", android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun activarSeleccion(si: Boolean) {
@@ -734,6 +739,10 @@ class MainActivity : AppCompatActivity() {
             }
             esFb && url.contains("/marketplace/item/") -> {
                 botonGuardar.text = "⭐ Guardar y volver"
+                botonGuardar.visibility = View.VISIBLE
+            }
+            esFb && url.contains("/marketplace") -> {
+                botonGuardar.text = "🔍 Revisar Marketplace"
                 botonGuardar.visibility = View.VISIBLE
             }
             else -> botonGuardar.visibility = View.GONE
@@ -771,6 +780,101 @@ class MainActivity : AppCompatActivity() {
             web.evaluateJavascript(jsSelOff, null)
             web.evaluateJavascript(jsSelOn, null)
         }
+    }
+
+    /**
+     * Lee los carros de Marketplace que ya están cargados en la pantalla que el usuario está viendo
+     * (con los filtros que él mismo puso). No baja la página ni navega: solo lo que ya cargó.
+     */
+    private val jsFbPantalla = """
+        (function(){
+          var RX=/marketplace(?:\\\/|\/|%2F)item(?:\\\/|\/|%2F)(\d{6,})/;
+          function miles(d){return d.replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
+          var vistos={}, out=[], enlaces=0;
+          document.querySelectorAll('a[href]').forEach(function(a){
+            var m=(a.getAttribute('href')||'').match(RX); if(!m) return;
+            enlaces++;
+            var id=m[1]; if(vistos[id]) return; vistos[id]=1;
+            var el=a, n=0;
+            while(el.parentElement && n<4 && (el.innerText||'').length<25){
+              var pa=el.parentElement, h=pa.outerHTML||'';
+              var ids=(h.match(new RegExp(RX.source,'g'))||[]).map(function(x){return x.match(RX)[1];}).filter(function(v,i,s){return s.indexOf(v)===i;});
+              if(ids.length>1) break;
+              el=pa; n++;
+            }
+            var img=el.querySelector('img');
+            var extra=[a.getAttribute('aria-label')||'', img?(img.getAttribute('alt')||''):''].join('\n');
+            var lines=((el.innerText||'')+'\n'+extra).split(/\n|, (?=\$)/).map(function(x){return x.trim();}).filter(function(x){return x;});
+            var p='',t='',km='',loc='';
+            lines.forEach(function(l){
+              if(!p && /^(\$|COP)/.test(l)){ var mm=l.match(/(?:\$|COP)\s?(\d[\d.,\s\u00a0\u202f]*)/); var dg=mm?mm[1].replace(/\D/g,''):''; if(dg){ p=miles(dg); return; } }
+              if(!km && /\d.*(km|millas)/i.test(l)){ km=l; return; }
+              if(!t && l.length>3 && !/^\$/.test(l)){ t=l; return; }
+              if(!loc && l!==t && /,/.test(l)) loc=l;
+            });
+            out.push({id:'FB'+id,t:t,p:p,u:'https://www.facebook.com/marketplace/item/'+id+'/',img:img?(img.currentSrc||img.src):'',a:km,l:loc});
+          });
+          var txt=(document.body?document.body.innerText:'').substring(0,1500);
+          return JSON.stringify({carros:out,enlaces:enlaces,url:location.href,txt:txt});
+        })()
+    """.trimIndent()
+
+    private fun revisarMarketplace() {
+        android.widget.Toast.makeText(this, "🔍 Leyendo los carros de la pantalla…", android.widget.Toast.LENGTH_SHORT).show()
+        web.evaluateJavascript(jsFbPantalla) { res ->
+            val r = try {
+                JSONObject(JSONTokener(res).nextValue() as String)
+            } catch (e: Exception) {
+                JSONObject()
+            }
+            val arr = r.optJSONArray("carros") ?: JSONArray()
+            val cumplen = mutableListOf<JSONObject>()
+            val nuevos = mutableListOf<JSONObject>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val f = Compartidos.ficha(o.optString("id"), o.optString("t"), o.optString("p"), o.optString("u"), o.optString("img"), o.optString("a"))
+                f.put("l", o.optString("l"))
+                if (!store.pasaFiltroMarketplace(f)) continue
+                cumplen.add(f)
+                if (!store.existeFicha(f.optString("id"))) nuevos.add(f)
+            }
+            val resumen = "Marketplace: leí ${arr.length()}, ${cumplen.size} cumplen, ${nuevos.size} nuevos"
+            store.diagnostico = "Revisión Marketplace " + java.text.SimpleDateFormat("dd/MM hh:mm a", java.util.Locale("es", "CO")).format(java.util.Date()) +
+                "\n" + resumen + "\nEnlaces: " + r.optInt("enlaces") + "\nURL: " + r.optString("url") +
+                (if (arr.length() == 0) "\nTexto:\n" + r.optString("txt") else "")
+            mostrarResultadoMarketplace(arr.length(), cumplen.size, nuevos)
+        }
+    }
+
+    private fun mostrarResultadoMarketplace(leidos: Int, cumplen: Int, nuevos: List<JSONObject>) {
+        val b = android.app.AlertDialog.Builder(this)
+        b.setTitle("🔍 Revisión de Marketplace")
+        if (leidos == 0) {
+            b.setMessage("No encontré carros en la pantalla.\n\nEspere a que cargue la página, baje un poco y vuelva a tocar Revisar. Si sigue igual, envíeme el diagnóstico desde Ajustes.")
+            b.setPositiveButton("Entendido", null)
+            b.show()
+            return
+        }
+        val sb = StringBuilder("Leí $leidos carros · $cumplen cumplen sus ajustes · ${nuevos.size} nuevos\n")
+        nuevos.take(12).forEach { o ->
+            sb.append("\n• ").append(o.optString("t").take(40))
+            if (o.optString("p").isNotBlank()) sb.append(" · $").append(o.optString("p"))
+        }
+        if (nuevos.size > 12) sb.append("\n… y ${nuevos.size - 12} más")
+        if (nuevos.isEmpty()) sb.append("\nNo hay carros nuevos para pasar. Baje para cargar más y vuelva a revisar.")
+        b.setMessage(sb.toString())
+        if (nuevos.isNotEmpty()) {
+            b.setPositiveButton("⭐ Pasar a Detectados (${nuevos.size})") { _, _ ->
+                val a = JSONArray()
+                nuevos.forEach { a.put(it) }
+                store.registrarFichas(a)
+                android.widget.Toast.makeText(this, "⭐ ${nuevos.size} pasado(s) a Detectados", android.widget.Toast.LENGTH_LONG).show()
+            }
+            b.setNegativeButton("Cancelar", null)
+        } else {
+            b.setPositiveButton("Entendido", null)
+        }
+        b.show()
     }
 
     private fun clave(): String = "vistosWeb$pestana"
