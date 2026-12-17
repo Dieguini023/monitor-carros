@@ -935,7 +935,7 @@ class MainActivity : AppCompatActivity() {
                 return@evaluateJavascript
             }
             if (arr.length() == 0) {
-                web.evaluateJavascript("(function(){var h=document.documentElement?document.documentElement.outerHTML:'';var i=h.indexOf('$ ');if(i<0)i=h.indexOf('$');var a=Math.max(0,i-1500);return location.href+'\\n'+h.length+'\\n'+h.substring(a,a+3500);})()") { snip ->
+                web.evaluateJavascript("(function(){var b=document.body?document.body.innerHTML:'';var m=b.search(/\\$\\s?\\d{1,3}(\\.\\d{3}){2,}/);var a=Math.max(0,(m<0?0:m)-2000);return location.href+'\\n'+b.length+' precio@'+m+'\\n'+b.substring(a,a+3500);})()") { snip ->
                     val t = try { JSONTokener(snip).nextValue() as String } catch (e: Exception) { "" }
                     store.diagnostico = "Página sin resultados (${paso.nombre}):\n$t"
                 }

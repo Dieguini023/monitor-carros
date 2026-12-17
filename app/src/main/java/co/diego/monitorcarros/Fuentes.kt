@@ -13,30 +13,40 @@ object Fuentes {
     /** Lee las tarjetas de CarroYa (página armada con JavaScript). */
     val JS_CARROYA = """
         (function(){
-          var out=[], seen={};
-          var as=document.querySelectorAll('a[href]');
-          for (var i=0;i<as.length;i++){
-            var a=as[i], h=a.href||'';
-            if(h.indexOf('carroya.com')<0) continue;
-            var m=h.match(/[\/\-_](\d{6,})(?:[\/?#]|$)/); if(!m) continue;
-            var id='CY'+m[1]; if(seen[id]) continue;
-            var card=a, k=0;
-            while(card && k<7 && (card.innerText||'').indexOf('$')<0){ card=card.parentElement; k++; }
-            if(!card) continue;
-            var tx=card.innerText||''; if(tx.indexOf('$')<0 || tx.length>900) continue;
-            var lines=tx.split('\n').map(function(x){return x.trim();}).filter(function(x){return x.length>0&&x.length<90;});
+          function hash(x){var h=0;for(var i=0;i<x.length;i++){h=((h<<5)-h)+x.charCodeAt(i);h|=0;}return Math.abs(h);}
+          var RX=/\$\s?(\d{1,3}(?:\.\d{3}){2,})/, RXG=/\$\s?\d{1,3}(?:\.\d{3}){2,}/g;
+          function cuantos(el){return ((el.innerText||'').match(RXG)||[]).length;}
+          var out=[], seen={}, usados=[];
+          var all=document.body?document.body.querySelectorAll('*'):[];
+          for(var i=0;i<all.length;i++){
+            var e=all[i];
+            if(e.children.length>2) continue;
+            var tx=(e.innerText||e.textContent||'');
+            if(tx.length>40 || !RX.test(tx)) continue;
+            // subir mientras el contenedor tenga un solo precio: ese es la tarjeta del carro
+            var card=e;
+            while(card.parentElement && card.parentElement!==document.body && cuantos(card.parentElement)===1) card=card.parentElement;
+            if(usados.indexOf(card)>=0) continue;
+            usados.push(card);
+            var ct=card.innerText||''; if(ct.length<15 || ct.length>1200) continue;
+            var lines=ct.split('\n').map(function(x){return x.trim();}).filter(function(x){return x.length>0&&x.length<90;});
             var p='',t='',yr='',km='',loc='';
             lines.forEach(function(l){
-              if(!p){ var pm=l.match(/\$\s?([\d.]{5,})/); if(pm){ p=pm[1]; return; } }
-              if(!km && /\bkm\b/i.test(l)){ km=l; return; }
-              if(!yr && /^(19|20)\d{2}$/.test(l)){ yr=l; return; }
-              if(!t && l.length>4 && !/^\d/.test(l) && !/^\$/.test(l)){ t=l; return; }
-              if(!loc && l.length>3) loc=l;
+              if(!p){ var pm=l.match(RX); if(pm){ p=pm[1]; return; } }
+              if(!km && /\bkm\b/i.test(l) && /\d/.test(l)){ km=l; return; }
+              if(!yr){ var ym=l.match(/^(19|20)\d{2}$/); if(ym){ yr=l; return; } }
+              if(!t && l.length>4 && !/^[\d$]/.test(l) && !/km/i.test(l)){ t=l; return; }
+              if(!loc && l.length>3 && !/^[\d$]/.test(l)) loc=l;
             });
-            if(!t) continue;
+            if(!t || !p) continue;
+            if(!yr){ var y2=(t+' '+ct).match(/\b(19[5-9]\d|20[0-4]\d)\b/); if(y2) yr=y2[1]; }
+            var a=card.querySelector('a[href]')||card.closest('a[href]');
+            var u=a?a.href.split('?')[0]:location.href;
+            var dm=a?a.href.match(/(\d{4,})/):null;
+            var id='CY'+(dm?dm[1]:hash(t+'|'+p+'|'+km));
+            if(seen[id]) continue; seen[id]=1;
             var img=card.querySelector('img');
-            seen[id]=1;
-            out.push({id:id,t:t.substring(0,90),p:p,u:h.split('?')[0],img:img?(img.currentSrc||img.src||''):'',
+            out.push({id:id,t:t.substring(0,90),p:p,u:u,img:img?(img.currentSrc||img.src||''):'',
                       a:[yr,km].filter(function(x){return x;}).join(' · '),l:loc,f:'CarroYa'});
           }
           return JSON.stringify(out);
@@ -48,8 +58,7 @@ object Fuentes {
 
     fun pasos(store: Store): List<Paso> = listOf(
         Paso("TuCarro", TuCarro.url(store, 1), MainActivity.JS_LISTA, "vistosWeb0", "carros.tucarro.com.co"),
-        Paso("CarroYa", "https://www.carroya.com/carros/usados/${ciudad(store)}/", JS_CARROYA, "vistosCY", "carroya.com"),
-        Paso("CarroYa", "https://www.carroya.com/camionetas/usados/${ciudad(store)}/", JS_CARROYA, "vistosCY", "carroya.com"),
+        Paso("CarroYa", "https://www.carroya.com/carros-y-camionetas/usado/${ciudad(store)}", JS_CARROYA, "vistosCY", "carroya.com"),
     )
 
     class Resultado(val filtrados: JSONArray, val nuevos: List<JSONObject>, val primera: Boolean)
