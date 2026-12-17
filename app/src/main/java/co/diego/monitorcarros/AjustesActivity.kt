@@ -144,7 +144,7 @@ class AjustesActivity : AppCompatActivity() {
         }
 
         boton("Enviar diagnóstico a Claude") {
-            val t = TuCarro.diagnostico(applicationContext)
+            val t = store.diagnostico.ifBlank { "Todavía no hay revisiones con esta versión. Toque Revisar ahora y vuelva a intentar." }
             val i = Intent(Intent.ACTION_SEND)
             i.type = "text/plain"
             i.putExtra(Intent.EXTRA_TEXT, "Diagnóstico Jerocar\n" + store.ultimoEstado + "\n" + t)

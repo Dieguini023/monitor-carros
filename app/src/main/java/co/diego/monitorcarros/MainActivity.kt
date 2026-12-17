@@ -934,6 +934,12 @@ class MainActivity : AppCompatActivity() {
                 handler.postDelayed({ analizarPaso() }, 2500)
                 return@evaluateJavascript
             }
+            if (arr.length() == 0) {
+                web.evaluateJavascript("(function(){var h=document.documentElement?document.documentElement.outerHTML:'';var i=h.indexOf('$ ');if(i<0)i=h.indexOf('$');var a=Math.max(0,i-1500);return location.href+'\\n'+h.length+'\\n'+h.substring(a,a+3500);})()") { snip ->
+                    val t = try { JSONTokener(snip).nextValue() as String } catch (e: Exception) { "" }
+                    store.diagnostico = "Página sin resultados (${paso.nombre}):\n$t"
+                }
+            }
             val r = Fuentes.procesar(store, paso, arr, fotos[paso.clave] ?: emptyMap())
             nuevosRev.addAll(r.nuevos.filter { n -> nuevosRev.none { it.optString("id") == n.optString("id") } })
             resumenRev.add(
@@ -966,6 +972,10 @@ class MainActivity : AppCompatActivity() {
         }
         lista.addView(Estilo.espacio(this, 8f))
         lista.addView(vacio(resumenRev.joinToString("\n")))
+        val hora = SimpleDateFormat("dd/MM hh:mm a", Locale("es", "CO")).format(Date())
+        val previo = store.diagnostico
+        store.diagnostico = "Revisión $hora\n" + resumenRev.joinToString("\n") +
+            (if (previo.startsWith("Página sin resultados")) "\n\n$previo" else "")
         lista.addView(Estilo.espacio(this, 10f))
         lista.addView(Estilo.boton(this, "Ver TuCarro hoy completo") { abrir(0) })
     }

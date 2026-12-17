@@ -55,6 +55,7 @@ class ServicioRevision : Service() {
         fotos.clear()
         pasos.map { it.clave }.distinct().forEach { fotos[it] = HashMap(store.vistos(it)) }
         nuevos.clear()
+        resumen.clear()
         leidos = 0
         primeras = 0
         anterior = store.ultimaRevision
@@ -99,6 +100,7 @@ class ServicioRevision : Service() {
     private var anterior = ""
     private val fotos = HashMap<String, Map<String, Long>>()
     private val nuevos = mutableListOf<JSONObject>()
+    private val resumen = mutableListOf<String>()
     private val TOKEN = Any()
 
     private fun cargarPaso(store: Store) {
@@ -129,6 +131,7 @@ class ServicioRevision : Service() {
                 return@evaluateJavascript
             }
             if (arr.length() > 0) leidos++
+            resumen.add(if (arr.length() == 0) "${paso.nombre}: sin resultados leídos" else "${paso.nombre}: ${arr.length()} leídos")
             val r = Fuentes.procesar(store, paso, arr, fotos[paso.clave] ?: emptyMap())
             if (r.primera && arr.length() > 0) primeras++
             r.nuevos.forEach { n -> if (nuevos.none { it.optString("id") == n.optString("id") }) nuevos.add(n) }
@@ -141,6 +144,7 @@ class ServicioRevision : Service() {
         if (terminado) return
         val hora = SimpleDateFormat("hh:mm a", Locale("es", "CO")).format(Date())
         store.ultimaRevision = hora
+        store.diagnostico = "Revisión desde la notificación $hora\n" + resumen.joinToString("\n") + "\nNuevos: ${nuevos.size}"
         val desde = if (anterior.isNotBlank()) " desde las $anterior" else ""
         when {
             leidos == 0 -> Notifier.resultado(

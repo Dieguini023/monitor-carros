@@ -213,6 +213,10 @@ class Store(ctx: Context) {
         get() = s("plantilla", Mensajes.PLANTILLA).let { if (it == Mensajes.PLANTILLA_VIEJA) Mensajes.PLANTILLA else it }
         set(v) = put("plantilla", v)
 
+    var diagnostico: String
+        get() = s("diagnostico")
+        set(v) = put("diagnostico", v.take(6000))
+
     var ultimosNuevos: String
         get() = s("ultimosNuevos", "[]")
         set(v) = put("ultimosNuevos", v)
