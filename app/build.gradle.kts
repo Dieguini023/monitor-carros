@@ -10,8 +10,8 @@ android {
         applicationId = "co.diegomunoz.alertascarros"
         minSdk = 26
         targetSdk = 34
-        versionCode = 33
-        versionName = "2.3.6"
+        versionCode = 34
+        versionName = "2.4"
     }
     signingConfigs {
         getByName("debug") {
@@ -35,4 +35,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.webkit:webkit:1.12.1")
 }

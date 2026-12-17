@@ -67,6 +67,25 @@ object Fuentes {
         Paso("CarroYa", "https://www.carroya.com/carros-y-camionetas/usado/${ciudad(store)}", JS_CARROYA, "vistosCY", "carroya.com"),
     )
 
+    /**
+     * Para páginas que solo dibujan lo que está en pantalla (CarroYa):
+     * se les dice que todo está a la vista, y así dibujan todos los carros.
+     */
+    const val JS_TODO_VISIBLE = "(function(){try{Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';}});Object.defineProperty(document,'hidden',{get:function(){return false;}});}catch(e){}" +
+        "var O=window.IntersectionObserver;if(!O)return;function V(cb,opt){var o=new O(cb,opt);var ob=o.observe.bind(o);" +
+        "o.observe=function(el){ob(el);setTimeout(function(){try{var r=el.getBoundingClientRect();cb([{isIntersecting:true,intersectionRatio:1,target:el,boundingClientRect:r,intersectionRect:r,rootBounds:null,time:Date.now()}],o);}catch(e){}},60);};return o;}" +
+        "V.prototype=O.prototype;window.IntersectionObserver=V;})();"
+
+    fun prepararWeb(w: android.webkit.WebView) {
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(w, JS_TODO_VISIBLE, setOf("https://www.carroya.com", "https://carroya.com"))
+            }
+        } catch (e: Exception) {
+            // si el celular no lo soporta, se sigue igual
+        }
+    }
+
     /** Texto visible de la lista (para el diagnóstico). */
     const val JS_TEXTO = "(function(){var t=document.body?document.body.innerText:'';var i=t.search(/resultado|veh[ií]culos encontrados|\\$/i);if(i<0)i=0;return location.href+'\\n'+t.length+'\\n'+t.substring(i,i+3000);})()"
 

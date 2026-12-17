@@ -164,6 +164,7 @@ class MainActivity : AppCompatActivity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.addJavascriptInterface(Puente(), "Jerocar")
+        Fuentes.prepararWeb(web)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
@@ -951,6 +952,10 @@ class MainActivity : AppCompatActivity() {
             bajadas = 1
             acumCY.clear()
             sinNuevosCY = 0
+            tituloWeb.text = "Revisando CarroYa…"
+            segmento.visibility = View.GONE
+            mostrarBanner("🔍 Revisando CarroYa · no toque la pantalla, ya casi termina")
+            ponerVista(V_WEB, 0)
             web.evaluateJavascript(Fuentes.JS_ARRIBA, null)
             handler.postDelayed({ recorrerCarroYa(paso) }, 800)
             return
@@ -978,6 +983,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun terminarPaso(paso: Paso, arr: JSONArray) {
+        if (paso.nombre == "CarroYa") {
+            banner.visibility = View.GONE
+            ponerVista(V_LISTA, 0)
+        }
         run {
             if (paso.nombre == "CarroYa" && arr.length() < 5) {
                 web.evaluateJavascript(Fuentes.JS_TEXTO) { tx ->

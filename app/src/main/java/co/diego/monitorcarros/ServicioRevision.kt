@@ -72,6 +72,7 @@ class ServicioRevision : Service() {
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
         )
         w.layout(0, 0, 1080, 1920)
+        Fuentes.prepararWeb(w)
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val sc = request.url.scheme
