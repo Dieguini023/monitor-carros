@@ -183,6 +183,10 @@ class Store(ctx: Context) {
     /** ¿El carro cumple modelo y marcas de Ajustes? Los guardados a mano de Marketplace siempre pasan. */
     fun pasaFiltro(o: JSONObject): Boolean {
         if (o.optString("f") == "Marketplace") return true
+        if (o.optString("f") == "CarroYa") {
+            val precio = o.optString("p").filter { it.isDigit() }.toLongOrNull()
+            if (precio != null && (precio < precioMin || precio > precioMax)) return false
+        }
         val anio = anioDe(o)
         if (anio != null) {
             if (anioDesde > 0 && anio < anioDesde) return false

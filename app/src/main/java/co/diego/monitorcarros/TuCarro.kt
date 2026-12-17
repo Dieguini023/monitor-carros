@@ -17,14 +17,16 @@ object TuCarro {
     var ultimaUrl = ""
         private set
 
-    private fun slug(s: String): String =
+    fun slug(s: String): String =
         Normalizer.normalize(s.trim().lowercase(), Normalizer.Form.NFD)
             .replace(Regex("\\p{M}"), "")
             .replace(Regex("\\s+"), "-")
 
     /** dias: 0 = todo, 1 = hoy, 7 = última semana */
     fun marketplace(store: Store, dias: Int): String {
-        val base = marketplace(store)
+        var base = marketplace(store)
+        if (store.anioDesde > 0) base += "&minYear=${store.anioDesde}"
+        if (store.anioHasta > 0) base += "&maxYear=${store.anioHasta}"
         return if (dias > 0) "$base&daysSinceListed=$dias" else base
     }
 

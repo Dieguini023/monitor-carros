@@ -205,7 +205,14 @@ class MainActivity : AppCompatActivity() {
                 revisarFinalizada(url)
                 if (modoSeleccion && url.contains("facebook.com")) web.evaluateJavascript(jsSelOn, null)
                 actualizarBoton(url)
-                if (url.contains("carros.tucarro.com.co") || url.contains("carros.mercadolibre.com.co")) {
+                if (modoRevision) {
+                    val paso = pasos.getOrNull(pasoIdx)
+                    if (paso != null && url.contains(paso.marca)) {
+                        handler.removeCallbacksAndMessages(null)
+                        intentosPaso = 0
+                        handler.postDelayed({ analizarPaso() }, if (paso.nombre == "CarroYa") 3500 else 1800)
+                    }
+                } else if (url.contains("carros.tucarro.com.co") || url.contains("carros.mercadolibre.com.co")) {
                     handler.removeCallbacksAndMessages(null)
                     handler.postDelayed({ analizar() }, 1800)
                 }
@@ -857,31 +864,110 @@ class MainActivity : AppCompatActivity() {
         ponerVista(V_LISTA, nav)
     }
 
+    // ---- revisión de varias fuentes (TuCarro + CarroYa), siempre iniciada por un toque
+    private var pasos: List<Paso> = emptyList()
+    private var pasoIdx = 0
+    private var intentosPaso = 0
+    private val fotos = HashMap<String, Map<String, Long>>()
+    private val nuevosRev = mutableListOf<JSONObject>()
+    private val resumenRev = mutableListOf<String>()
+    private var anteriorRev = ""
+
     private fun revisar() {
         modoRevision = true
         pestana = 0
-        tomarFoto()
+        pasos = Fuentes.pasos(store)
+        pasoIdx = 0
+        fotos.clear()
+        pasos.map { it.clave }.distinct().forEach { fotos[it] = HashMap(store.vistos(it)) }
+        nuevosRev.clear()
+        resumenRev.clear()
+        anteriorRev = store.ultimaRevision
         prepararLista("Revisando…", 0)
+        mostrarCargando()
+        tituloWeb.text = "Revisión"
+        segmento.visibility = View.GONE
+        cargarPaso()
+        reloj.removeCallbacksAndMessages(null)
+        reloj.postDelayed({ if (modoRevision) terminarRevision() }, 90_000)
+    }
+
+    private fun mostrarCargando() {
+        lista.removeAllViews()
         val cargando = LinearLayout(this)
         cargando.orientation = LinearLayout.VERTICAL
         cargando.gravity = Gravity.CENTER
         cargando.setPadding(0, d(60f), 0, d(60f))
         cargando.addView(ProgressBar(this))
-        cargando.addView(Estilo.texto(this, "Consultando TuCarro · ${store.departamento}, publicados hoy", 14f, Estilo.GRIS).also { it.gravity = Gravity.CENTER; it.setPadding(0, d(14f), 0, 0) })
+        val nombre = pasos.getOrNull(pasoIdx)?.nombre ?: ""
+        cargando.addView(Estilo.texto(this, "Consultando $nombre · ${pasoIdx + 1} de ${pasos.size}", 14f, Estilo.GRIS).also { it.gravity = Gravity.CENTER; it.setPadding(0, d(14f), 0, 0) })
         lista.addView(cargando)
-        tituloWeb.text = "TuCarro · ${store.departamento}"
-        pintarSegmento()
-        web.loadUrl(url(0))
-        reloj.removeCallbacksAndMessages(null)
-        reloj.postDelayed({
-            if (modoRevision) {
-                modoRevision = false
-                prepararLista("No pude revisar", 0)
-                lista.addView(vacio("TuCarro no respondió esta vez.\nPuede que pida verificar que es una persona."))
-                lista.addView(Estilo.espacio(this, 12f))
-                lista.addView(Estilo.boton(this, "Abrir TuCarro") { abrir(0) })
+    }
+
+    private fun cargarPaso() {
+        val paso = pasos.getOrNull(pasoIdx) ?: return terminarRevision()
+        mostrarCargando()
+        // si la página no carga en 25 s, se pasa a la siguiente fuente
+        handler.removeCallbacksAndMessages(null)
+        val idx = pasoIdx
+        handler.postDelayed({
+            if (modoRevision && pasoIdx == idx) {
+                resumenRev.add("${paso.nombre}: no respondió")
+                pasoIdx++
+                cargarPaso()
             }
         }, 25_000)
+        web.loadUrl(paso.url)
+    }
+
+    private fun analizarPaso() {
+        val paso = pasos.getOrNull(pasoIdx) ?: return
+        web.evaluateJavascript(paso.js) { res ->
+            if (!modoRevision || pasos.getOrNull(pasoIdx) != paso) return@evaluateJavascript
+            val arr = try {
+                JSONArray(JSONTokener(res).nextValue() as String)
+            } catch (e: Exception) {
+                JSONArray()
+            }
+            if (arr.length() == 0 && intentosPaso < 3) {
+                intentosPaso++
+                handler.postDelayed({ analizarPaso() }, 2500)
+                return@evaluateJavascript
+            }
+            val r = Fuentes.procesar(store, paso, arr, fotos[paso.clave] ?: emptyMap())
+            nuevosRev.addAll(r.nuevos.filter { n -> nuevosRev.none { it.optString("id") == n.optString("id") } })
+            resumenRev.add(
+                when {
+                    arr.length() == 0 -> "${paso.nombre}: sin resultados leídos"
+                    r.primera -> "${paso.nombre}: primera revisión, guardé ${r.filtrados.length()}"
+                    else -> "${paso.nombre}: ${r.filtrados.length()} que cumplen, ${r.nuevos.size} nuevos"
+                },
+            )
+            if (paso.nombre == "TuCarro" && r.nuevos.isNotEmpty()) {
+                web.evaluateJavascript(jsResaltar(r.nuevos.map { it.getString("id") }), null)
+            }
+            pasoIdx++
+            if (pasoIdx < pasos.size) cargarPaso() else terminarRevision()
+        }
+    }
+
+    private fun terminarRevision() {
+        if (!modoRevision) return
+        modoRevision = false
+        handler.removeCallbacksAndMessages(null)
+        reloj.removeCallbacksAndMessages(null)
+        store.ultimaRevision = SimpleDateFormat("hh:mm a", Locale("es", "CO")).format(Date())
+        val desde = if (anteriorRev.isNotBlank()) " desde las $anteriorRev" else ""
+        if (nuevosRev.isEmpty()) {
+            prepararLista("Nada nuevo$desde", 0)
+        } else {
+            prepararLista("🆕 ${nuevosRev.size} nuevo(s)$desde", 0)
+            nuevosRev.forEach { lista.addView(tarjeta(it, true)) }
+        }
+        lista.addView(Estilo.espacio(this, 8f))
+        lista.addView(vacio(resumenRev.joinToString("\n")))
+        lista.addView(Estilo.espacio(this, 10f))
+        lista.addView(Estilo.boton(this, "Ver TuCarro hoy completo") { abrir(0) })
     }
 
     private fun precioNum(o: JSONObject): Long =

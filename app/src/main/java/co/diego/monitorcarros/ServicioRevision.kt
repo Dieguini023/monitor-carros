@@ -50,7 +50,14 @@ class ServicioRevision : Service() {
         terminado = false
 
         val store = Store(this)
-        val foto = HashMap(store.vistos("vistosWeb0"))
+        pasos = Fuentes.pasos(store)
+        pasoIdx = 0
+        fotos.clear()
+        pasos.map { it.clave }.distinct().forEach { fotos[it] = HashMap(store.vistos(it)) }
+        nuevos.clear()
+        leidos = 0
+        primeras = 0
+        anterior = store.ultimaRevision
 
         val w = WebView(this)
         w.settings.javaScriptEnabled = true
@@ -63,38 +70,100 @@ class ServicioRevision : Service() {
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
         )
         w.layout(0, 0, 1080, 1920)
-        val r = Runnable {
-            w.evaluateJavascript(MainActivity.JS_LISTA) { res -> procesar(res, foto, store) }
-        }
-        analizar = r
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val s = request.url.scheme
-                return !(s == "http" || s == "https")
+                val sc = request.url.scheme
+                return !(sc == "http" || sc == "https")
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (url.contains("tucarro") || url.contains("mercadolibre")) {
-                    h.removeCallbacks(r)
-                    h.postDelayed(r, 2000)
+                val paso = pasos.getOrNull(pasoIdx) ?: return
+                if (url.contains(paso.marca)) {
+                    h.removeCallbacksAndMessages(TOKEN)
+                    intentos = 0
+                    h.postAtTime({ analizarPaso(store) }, TOKEN, android.os.SystemClock.uptimeMillis() + if (paso.nombre == "CarroYa") 3500 else 2000)
                 }
             }
         }
         web = w
-
-        h.postDelayed({
-            if (!terminado) {
-                Notifier.resultado(
-                    this, "No pude revisar TuCarro esta vez",
-                    "Puede que la página pida verificar que es una persona. Toque para abrir Jerocar.",
-                    false, abrirApp(false),
-                )
-                terminar()
-            }
-        }, 30_000)
-
-        w.loadUrl(TuCarro.url(store, 1))
+        h.postDelayed({ if (!terminado) finalizar(store) }, 90_000)
+        cargarPaso(store)
         return START_NOT_STICKY
+    }
+
+    private var pasos: List<Paso> = emptyList()
+    private var pasoIdx = 0
+    private var intentos = 0
+    private var leidos = 0
+    private var primeras = 0
+    private var anterior = ""
+    private val fotos = HashMap<String, Map<String, Long>>()
+    private val nuevos = mutableListOf<JSONObject>()
+    private val TOKEN = Any()
+
+    private fun cargarPaso(store: Store) {
+        val paso = pasos.getOrNull(pasoIdx) ?: return finalizar(store)
+        val idx = pasoIdx
+        h.removeCallbacksAndMessages(TOKEN)
+        h.postAtTime({
+            if (!terminado && pasoIdx == idx) {
+                pasoIdx++
+                cargarPaso(store)
+            }
+        }, TOKEN, android.os.SystemClock.uptimeMillis() + 25_000)
+        web?.loadUrl(paso.url)
+    }
+
+    private fun analizarPaso(store: Store) {
+        val paso = pasos.getOrNull(pasoIdx) ?: return
+        web?.evaluateJavascript(paso.js) { res ->
+            if (terminado || pasos.getOrNull(pasoIdx) != paso) return@evaluateJavascript
+            val arr = try {
+                JSONArray(JSONTokener(res).nextValue() as String)
+            } catch (e: Exception) {
+                JSONArray()
+            }
+            if (arr.length() == 0 && intentos < 3) {
+                intentos++
+                h.postAtTime({ analizarPaso(store) }, TOKEN, android.os.SystemClock.uptimeMillis() + 2500)
+                return@evaluateJavascript
+            }
+            if (arr.length() > 0) leidos++
+            val r = Fuentes.procesar(store, paso, arr, fotos[paso.clave] ?: emptyMap())
+            if (r.primera && arr.length() > 0) primeras++
+            r.nuevos.forEach { n -> if (nuevos.none { it.optString("id") == n.optString("id") }) nuevos.add(n) }
+            pasoIdx++
+            if (pasoIdx < pasos.size) cargarPaso(store) else finalizar(store)
+        }
+    }
+
+    private fun finalizar(store: Store) {
+        if (terminado) return
+        val hora = SimpleDateFormat("hh:mm a", Locale("es", "CO")).format(Date())
+        store.ultimaRevision = hora
+        val desde = if (anterior.isNotBlank()) " desde las $anterior" else ""
+        when {
+            leidos == 0 -> Notifier.resultado(
+                this, "No pude revisar esta vez",
+                "Las páginas no respondieron o pidieron verificar que es una persona. Toque para abrir Jerocar.",
+                false, abrirApp(false),
+            )
+            nuevos.isNotEmpty() -> {
+                store.ultimosNuevos = JSONArray(nuevos).toString()
+                val nombres = nuevos.take(8).joinToString("\n") {
+                    val p = it.optString("p")
+                    "• [${it.optString("f").ifBlank { "TuCarro" }}] ${it.optString("t")}" + (if (p.isNotBlank()) " – $$p" else "")
+                }
+                Notifier.resultado(this, "🆕 ${nuevos.size} carro(s) nuevo(s)", nombres, true, abrirApp(true))
+            }
+            primeras > 0 -> Notifier.resultado(
+                this, "✅ Revisión lista",
+                "Guardé lo publicado en las fuentes nuevas. Desde la próxima le aviso solo lo nuevo.",
+                false, abrirApp(false),
+            )
+            else -> Notifier.resultado(this, "Nada nuevo$desde", "Revisado a las $hora en TuCarro y CarroYa.", false, abrirApp(false))
+        }
+        terminar()
     }
 
     private fun abrirApp(mostrarNuevos: Boolean): PendingIntent {
@@ -105,67 +174,6 @@ class ServicioRevision : Service() {
             this, if (mostrarNuevos) 610 else 611, i,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-    }
-
-    private fun procesar(res: String?, foto: Map<String, Long>, store: Store) {
-        if (terminado) return
-        val arr = try {
-            JSONArray(JSONTokener(res).nextValue() as String)
-        } catch (e: Exception) {
-            JSONArray()
-        }
-        if (arr.length() == 0) return // se espera otra carga o el tiempo límite
-
-        val hora = SimpleDateFormat("hh:mm a", Locale("es", "CO")).format(Date())
-        val anterior = store.ultimaRevision
-        val vistos = store.vistos("vistosWeb0")
-        val ahora = System.currentTimeMillis()
-        val nuevos = JSONArray()
-        for (i in 0 until arr.length()) {
-            val o: JSONObject = arr.getJSONObject(i)
-            val id = o.getString("id")
-            if (!foto.containsKey(id) && store.pasaFiltro(o)) {
-                nuevos.put(o)
-                if (foto.isNotEmpty()) {
-                    val p = o.optString("p")
-                    store.agregarHistorial(
-                        "${SimpleDateFormat("dd/MM hh:mm a", Locale("es", "CO")).format(Date())} · 🆕 ${o.optString("t")}" +
-                            (if (p.isNotBlank()) " · $$p" else "") + "\n" + o.optString("u"),
-                    )
-                }
-            }
-            if (!vistos.containsKey(id)) vistos[id] = ahora
-        }
-        store.guardarVistos(vistos, "vistosWeb0")
-        val filtrados = JSONArray()
-        for (i in 0 until arr.length()) if (store.pasaFiltro(arr.getJSONObject(i))) filtrados.put(arr.getJSONObject(i))
-        store.registrarFichas(filtrados)
-        store.ultimaRevision = hora
-        val desde = if (anterior.isNotBlank()) " desde las $anterior" else ""
-
-        when {
-            foto.isEmpty() -> Notifier.resultado(
-                this, "✅ Primera revisión lista",
-                "Guardé ${filtrados.length()} carros publicados hoy que cumplen sus ajustes. Desde la próxima le aviso solo lo nuevo.",
-                false, abrirApp(false),
-            )
-            nuevos.length() == 0 -> Notifier.resultado(
-                this, "Nada nuevo$desde", "Revisado a las $hora · ${filtrados.length()} carros hoy que cumplen sus ajustes, todos ya vistos.",
-                false, abrirApp(false),
-            )
-            else -> {
-                store.ultimosNuevos = nuevos.toString()
-                val nombres = (0 until nuevos.length()).joinToString("\n") {
-                    val o = nuevos.getJSONObject(it)
-                    val p = o.optString("p")
-                    "• ${o.optString("t")}" + (if (p.isNotBlank()) " – $$p" else "")
-                }
-                Notifier.resultado(
-                    this, "🆕 ${nuevos.length()} carro(s) nuevo(s) en TuCarro", nombres, true, abrirApp(true),
-                )
-            }
-        }
-        terminar()
     }
 
     private fun terminar() {
