@@ -790,32 +790,79 @@ class MainActivity : AppCompatActivity() {
         (function(){
           var RX=/marketplace(?:\\\/|\/|%2F)item(?:\\\/|\/|%2F)(\d{6,})/;
           function miles(d){return d.replace(/\B(?=(\d{3})+(?!\d))/g,'.');}
-          var vistos={}, out=[], enlaces=0;
+          function idDe(el){
+            var h=(el.outerHTML||'').substring(0,30000);
+            var m=h.match(new RegExp(RX.source,'g'));
+            if(m){ var u=m.map(function(x){return x.match(RX)[1];}).filter(function(v,i,s){return s.indexOf(v)===i;}); return u.length===1?u[0]:(u.length>1?'MULTI':''); }
+            var ids=[];
+            var todos=[el].concat(Array.prototype.slice.call(el.querySelectorAll('*'),0,300));
+            todos.forEach(function(n){ if(!n.attributes) return; for(var k=0;k<n.attributes.length;k++){ var a=n.attributes[k]; if(a.name==='class'||a.name==='style'||a.name==='src') continue; var mm=(a.value||'').match(/(?:item|listing|target_id|id)\D{0,12}(\d{14,18})/i)||(/^\d{14,18}$/.test(a.value)?[0,a.value]:null); if(mm&&ids.indexOf(mm[1])<0) ids.push(mm[1]); } });
+            return ids.length===1?ids[0]:(ids.length>1?'MULTI':'');
+          }
+          function datos(el,id){
+            var img=el.querySelector('img');
+            var lab=[]; var x=el; for(var q=0;q<3&&x;q++){ if(x.getAttribute&&x.getAttribute('aria-label')) lab.push(x.getAttribute('aria-label')); x=x.parentElement; }
+            el.querySelectorAll('[aria-label]').forEach(function(n){lab.push(n.getAttribute('aria-label'));});
+            if(img&&img.getAttribute('alt')) lab.push(img.getAttribute('alt'));
+            var lines=((el.innerText||'')+'\n'+lab.join('\n')).split(/\n|, (?=\$)/).map(function(x){return x.trim();}).filter(function(x){return x;});
+            var p='',t='',km='',loc='';
+            lines.forEach(function(l){
+              if(!p && /^(\$|COP)/.test(l)){ var mm=l.match(/(?:\$|COP)\s?(\d[\d.,\s\u00a0\u202f]*)/); var dg=mm?mm[1].replace(/\D/g,''):''; if(dg){ p=miles(dg); return; } }
+              if(!km && /\d.*(km|millas)/i.test(l)){ km=l; return; }
+              if(!t && l.length>3 && !/^\$/.test(l) && !/^(GRATIS|Publicidad)$/i.test(l)){ t=l; return; }
+              if(!loc && l!==t && /,/.test(l)) loc=l;
+            });
+            var u= id ? 'https://www.facebook.com/marketplace/item/'+id+'/' : '';
+            return {id:id?'FB'+id:'',t:t,p:p,u:u,img:img?(img.currentSrc||img.src):'',a:km,l:loc};
+          }
+          var vistos={}, out=[], enlaces=0, sinId=0, diag=[];
           document.querySelectorAll('a[href]').forEach(function(a){
             var m=(a.getAttribute('href')||'').match(RX); if(!m) return;
             enlaces++;
             var id=m[1]; if(vistos[id]) return; vistos[id]=1;
             var el=a, n=0;
-            while(el.parentElement && n<4 && (el.innerText||'').length<25){
-              var pa=el.parentElement, h=pa.outerHTML||'';
-              var ids=(h.match(new RegExp(RX.source,'g'))||[]).map(function(x){return x.match(RX)[1];}).filter(function(v,i,s){return s.indexOf(v)===i;});
-              if(ids.length>1) break;
-              el=pa; n++;
-            }
-            var img=el.querySelector('img');
-            var extra=[a.getAttribute('aria-label')||'', img?(img.getAttribute('alt')||''):''].join('\n');
-            var lines=((el.innerText||'')+'\n'+extra).split(/\n|, (?=\$)/).map(function(x){return x.trim();}).filter(function(x){return x;});
-            var p='',t='',km='',loc='';
-            lines.forEach(function(l){
-              if(!p && /^(\$|COP)/.test(l)){ var mm=l.match(/(?:\$|COP)\s?(\d[\d.,\s\u00a0\u202f]*)/); var dg=mm?mm[1].replace(/\D/g,''):''; if(dg){ p=miles(dg); return; } }
-              if(!km && /\d.*(km|millas)/i.test(l)){ km=l; return; }
-              if(!t && l.length>3 && !/^\$/.test(l)){ t=l; return; }
-              if(!loc && l!==t && /,/.test(l)) loc=l;
-            });
-            out.push({id:'FB'+id,t:t,p:p,u:'https://www.facebook.com/marketplace/item/'+id+'/',img:img?(img.currentSrc||img.src):'',a:km,l:loc});
+            while(el.parentElement && n<4 && (el.innerText||'').length<25){ var pa=el.parentElement; if(idDe(pa)==='MULTI') break; el=pa; n++; }
+            out.push(datos(el,id));
           });
-          var txt=(document.body?document.body.innerText:'').substring(0,1500);
-          return JSON.stringify({carros:out,enlaces:enlaces,url:location.href,txt:txt});
+          if(out.length===0){
+            var precios=[];
+            document.querySelectorAll('body *').forEach(function(n){
+              if(n.children.length>2) return;
+              var tx=(n.innerText||'').trim();
+              if(/^(\$\s?[\d\s.,\u00a0\u202f]{1,16}|GRATIS)$/.test(tx) && !(n.parentElement && (n.parentElement.innerText||'').trim()===tx && precios.indexOf(n.parentElement)>=0)) precios.push(n);
+            });
+            precios=precios.filter(function(n){ return !precios.some(function(o){return o!==n && n.contains(o);}); });
+            precios.forEach(function(pn,ix){
+              var el=pn, id='', tarjeta=null;
+              for(var k=0;k<9&&el.parentElement;k++){
+                el=el.parentElement;
+                var cuantos=0; precios.forEach(function(o){ if(el.contains(o)) cuantos++; });
+                if(cuantos>1) break;
+                tarjeta=el;
+                var r=idDe(el); if(r==='MULTI') break; if(r){ id=r; break; }
+              }
+              if(!tarjeta) return;
+              if(ix<3){
+                var cad=[]; var z=pn; for(var w=0;w<8&&z;w++){ var at=[]; if(z.attributes) for(var y=0;y<z.attributes.length;y++){ var A=z.attributes[y]; if(A.name!=='class'&&A.name!=='style') at.push(A.name+'='+String(A.value).substring(0,80)); } cad.push(z.tagName+'['+at.join(' ')+']'); z=z.parentElement; }
+                var im=tarjeta.querySelector('img');
+                diag.push('#'+ix+' '+(pn.innerText||'').trim()+' id='+id+' alt='+(im?(im.getAttribute('alt')||'').substring(0,80):'-')+'\n  '+cad.join('\n  '));
+              }
+              var d=datos(tarjeta,id);
+              if(!id){
+                sinId++;
+                var base=(d.img||'')+'|'+d.p+'|'+d.t; var hs=0; for(var c=0;c<base.length;c++){hs=(hs*31+base.charCodeAt(c))|0;}
+                d.id='FBH'+Math.abs(hs);
+                d.u='https://www.facebook.com/marketplace/search/?query='+encodeURIComponent(d.t||'carro');
+              }
+              if(vistos[d.id]) return; vistos[d.id]=1;
+              out.push(d);
+            });
+          }
+          var html=document.documentElement.outerHTML;
+          var cItem=(html.match(new RegExp(RX.source,'g'))||[]).length;
+          var cLargos=(html.match(/\b\d{15,17}\b/g)||[]).length;
+          return JSON.stringify({carros:out,enlaces:enlaces,sinId:sinId,url:location.href,
+            txt:'items en html='+cItem+' numeros largos='+cLargos+'\n'+diag.join('\n')});
         })()
     """.trimIndent()
 
@@ -840,8 +887,8 @@ class MainActivity : AppCompatActivity() {
             }
             val resumen = "Marketplace: leí ${arr.length()}, ${cumplen.size} cumplen, ${nuevos.size} nuevos"
             store.diagnostico = "Revisión Marketplace " + java.text.SimpleDateFormat("dd/MM hh:mm a", java.util.Locale("es", "CO")).format(java.util.Date()) +
-                "\n" + resumen + "\nEnlaces: " + r.optInt("enlaces") + "\nURL: " + r.optString("url") +
-                (if (arr.length() == 0) "\nTexto:\n" + r.optString("txt") else "")
+                "\n" + resumen + "\nEnlaces: " + r.optInt("enlaces") + " · sin código: " + r.optInt("sinId") + "\nURL: " + r.optString("url") +
+                "\n" + r.optString("txt")
             mostrarResultadoMarketplace(arr.length(), cumplen.size, nuevos)
         }
     }
