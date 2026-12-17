@@ -951,6 +951,12 @@ class MainActivity : AppCompatActivity() {
                     store.diagnostico = "Página sin resultados (${paso.nombre}):\n$t"
                 }
             }
+            if (paso.nombre == "CarroYa") {
+                web.evaluateJavascript(Fuentes.JS_TEXTO) { tx ->
+                    val t = try { JSONTokener(tx).nextValue() as String } catch (e: Exception) { "" }
+                    store.diagnostico = store.diagnostico + "\n\nTexto de CarroYa (leí ${arr.length()}):\n" + t
+                }
+            }
             val r = Fuentes.procesar(store, paso, arr, fotos[paso.clave] ?: emptyMap())
             nuevosRev.addAll(r.nuevos.filter { n -> nuevosRev.none { it.optString("id") == n.optString("id") } })
             resumenRev.add(
@@ -985,8 +991,7 @@ class MainActivity : AppCompatActivity() {
         lista.addView(vacio(resumenRev.joinToString("\n")))
         val hora = SimpleDateFormat("dd/MM hh:mm a", Locale("es", "CO")).format(Date())
         val previo = store.diagnostico
-        store.diagnostico = "Revisión $hora\n" + resumenRev.joinToString("\n") +
-            (if (previo.startsWith("Página sin resultados")) "\n\n$previo" else "")
+        store.diagnostico = "Revisión $hora\n" + resumenRev.joinToString("\n") + "\n" + previo
         lista.addView(Estilo.espacio(this, 10f))
         lista.addView(Estilo.boton(this, "Ver TuCarro hoy completo") { abrir(0) })
     }

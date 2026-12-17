@@ -14,7 +14,8 @@ object Fuentes {
     val JS_CARROYA = """
         (function(){
           function hash(x){var h=0;for(var i=0;i<x.length;i++){h=((h<<5)-h)+x.charCodeAt(i);h|=0;}return Math.abs(h);}
-          var RX=/\$\s?(\d{2,3}(?:\.\d{3}){2})(?!\d)/, RXG=/\$\s?\d{2,3}(?:\.\d{3}){2}(?!\d)/g;
+          // precio de carro: $ 65.000.000 / $65,000,000 / $ 65 000 000 / $65000000 / 65.000.000 COP
+          var RX=/(?:\$|COP)\s?(\d{2,3}(?:[.,'\s\u00a0]\d{3}){2}|\d{8,9})(?!\d)/, RXG=/(?:\$|COP)\s?(?:\d{2,3}(?:[.,'\s\u00a0]\d{3}){2}|\d{8,9})(?!\d)/g;
           var MARCAS=/(chevrolet|renault|mazda|kia|toyota|nissan|hyundai|ford|volkswagen|suzuki|honda|mitsubishi|jeep|bmw|mercedes|audi|peugeot|citro[eë]n|fiat|byd|jac|chery|subaru|volvo|dodge|ram|mini|ssangyong|kgm|dfsk|great wall|haval|mg|seat|skoda|land rover|porsche|lexus|chrysler|changan|jetour|foton|isuzu|daihatsu|cupra|tesla|geely|gwm|baic)/i;
           var NO=/(certificad|destacad|financ|cuota|nuevo|usado|oferta|precio|vendid|reserv|garant|ver m[aá]s|contactar|whatsapp)/i;
           function cuantos(el){return ((el.innerText||'').match(RXG)||[]).length;}
@@ -34,7 +35,7 @@ object Fuentes {
             var lines=ct.split('\n').map(function(x){return x.trim();}).filter(function(x){return x.length>0&&x.length<90;});
             var p='',t='',yr='',km='',loc='',tAlt='';
             lines.forEach(function(l){
-              if(!p){ var pm=l.match(RX); if(pm){ p=pm[1]; return; } }
+              if(!p){ var pm=l.match(RX); if(pm){ var dg=pm[1].replace(/\D/g,''); p=dg.replace(/\B(?=(\d{3})+(?!\d))/g,'.'); return; } }
               if(!km && /\bkm\b/i.test(l) && /\d/.test(l)){ km=l; return; }
               if(!yr){ var ym=l.match(/^(19|20)\d{2}$/); if(ym){ yr=l; return; } }
               if(/^[\d$]/.test(l) || /km/i.test(l) || l.length<4) return;
@@ -65,6 +66,9 @@ object Fuentes {
         Paso("TuCarro", TuCarro.url(store, 1), MainActivity.JS_LISTA, "vistosWeb0", "carros.tucarro.com.co"),
         Paso("CarroYa", "https://www.carroya.com/carros-y-camionetas/usado/${ciudad(store)}", JS_CARROYA, "vistosCY", "carroya.com"),
     )
+
+    /** Texto visible de la lista (para el diagnóstico). */
+    const val JS_TEXTO = "(function(){var t=document.body?document.body.innerText:'';var i=t.search(/resultado|veh[ií]culos encontrados|\\$/i);if(i<0)i=0;return location.href+'\\n'+t.length+'\\n'+t.substring(i,i+3000);})()"
 
     /** Baja hasta el final para que la página cargue más carros antes de leer. */
     const val JS_BAJAR = "window.scrollTo(0, document.body ? document.body.scrollHeight : 0); true"
