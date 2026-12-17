@@ -72,6 +72,28 @@ object Fuentes {
 
     /** Baja hasta el final para que la página cargue más carros antes de leer. */
     const val JS_BAJAR = "window.scrollTo(0, document.body ? document.body.scrollHeight : 0); true"
+    const val JS_ARRIBA = "window.scrollTo(0, 0); true"
+    /** Baja una pantalla; devuelve true si ya llegó al final. */
+    const val JS_PASITO = "(function(){var y=window.scrollY;window.scrollBy(0, Math.max(300, window.innerHeight*0.8));return (window.scrollY===y)||(window.innerHeight+window.scrollY>=document.body.scrollHeight-5);})()"
+
+    /** Junta lo leído en cada parada sin repetir. Devuelve cuántos agregó. */
+    fun juntar(acum: LinkedHashMap<String, JSONObject>, res: String?): Int {
+        val arr = try {
+            JSONArray(org.json.JSONTokener(res).nextValue() as String)
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        var n = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val id = o.optString("id")
+            if (id.isNotBlank() && !acum.containsKey(id)) {
+                acum[id] = o
+                n++
+            }
+        }
+        return n
+    }
 
     class Resultado(val filtrados: JSONArray, val nuevos: List<JSONObject>, val primera: Boolean)
 

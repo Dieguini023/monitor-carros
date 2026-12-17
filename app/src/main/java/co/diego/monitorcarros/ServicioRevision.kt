@@ -89,7 +89,7 @@ class ServicioRevision : Service() {
             }
         }
         web = w
-        h.postDelayed({ if (!terminado) finalizar(store) }, 90_000)
+        h.postDelayed({ if (!terminado) finalizar(store) }, 150_000)
         cargarPaso(store)
         return START_NOT_STICKY
     }
@@ -114,7 +114,7 @@ class ServicioRevision : Service() {
                 pasoIdx++
                 cargarPaso(store)
             }
-        }, TOKEN, android.os.SystemClock.uptimeMillis() + 25_000)
+        }, TOKEN, android.os.SystemClock.uptimeMillis() + 60_000)
         web?.loadUrl(paso.url)
     }
 
@@ -122,10 +122,12 @@ class ServicioRevision : Service() {
 
     private fun analizarPaso(store: Store) {
         val paso = pasos.getOrNull(pasoIdx) ?: return
-        if (paso.nombre == "CarroYa" && bajadas < 4) {
-            bajadas++
-            web?.evaluateJavascript(Fuentes.JS_BAJAR, null)
-            h.postAtTime({ analizarPaso(store) }, TOKEN, android.os.SystemClock.uptimeMillis() + 1500)
+        if (paso.nombre == "CarroYa" && bajadas == 0) {
+            bajadas = 1
+            acumCY.clear()
+            sinNuevosCY = 0
+            web?.evaluateJavascript(Fuentes.JS_ARRIBA, null)
+            h.postAtTime({ recorrerCarroYa(store, paso) }, TOKEN, android.os.SystemClock.uptimeMillis() + 800)
             return
         }
         web?.evaluateJavascript(paso.js) { res ->
@@ -140,14 +142,39 @@ class ServicioRevision : Service() {
                 h.postAtTime({ analizarPaso(store) }, TOKEN, android.os.SystemClock.uptimeMillis() + 2500)
                 return@evaluateJavascript
             }
-            if (arr.length() > 0) leidos++
-            resumen.add(if (arr.length() == 0) "${paso.nombre}: sin resultados leídos" else "${paso.nombre}: leí ${arr.length()}")
-            val r = Fuentes.procesar(store, paso, arr, fotos[paso.clave] ?: emptyMap())
-            if (r.primera && arr.length() > 0) primeras++
-            r.nuevos.forEach { n -> if (nuevos.none { it.optString("id") == n.optString("id") }) nuevos.add(n) }
-            pasoIdx++
-            if (pasoIdx < pasos.size) cargarPaso(store) else finalizar(store)
+            cerrarPaso(store, paso, arr)
         }
+    }
+
+    private val acumCY = LinkedHashMap<String, JSONObject>()
+    private var sinNuevosCY = 0
+
+    private fun recorrerCarroYa(store: Store, paso: Paso) {
+        if (terminado || pasos.getOrNull(pasoIdx) != paso) return
+        web?.evaluateJavascript(paso.js) { res ->
+            val n = Fuentes.juntar(acumCY, res)
+            sinNuevosCY = if (n == 0) sinNuevosCY + 1 else 0
+            bajadas++
+            web?.evaluateJavascript(Fuentes.JS_PASITO) { fin ->
+                val alFinal = fin == "true"
+                if (bajadas < 26 && !(alFinal && sinNuevosCY >= 2) && sinNuevosCY < 4) {
+                    h.postAtTime({ recorrerCarroYa(store, paso) }, TOKEN, android.os.SystemClock.uptimeMillis() + 900)
+                } else {
+                    cerrarPaso(store, paso, JSONArray(acumCY.values.toList()))
+                }
+            }
+        }
+    }
+
+    private fun cerrarPaso(store: Store, paso: Paso, arr: JSONArray) {
+        if (terminado) return
+        if (arr.length() > 0) leidos++
+        resumen.add(if (arr.length() == 0) "${paso.nombre}: sin resultados leídos" else "${paso.nombre}: leí ${arr.length()}")
+        val r = Fuentes.procesar(store, paso, arr, fotos[paso.clave] ?: emptyMap())
+        if (r.primera && arr.length() > 0) primeras++
+        r.nuevos.forEach { n -> if (nuevos.none { it.optString("id") == n.optString("id") }) nuevos.add(n) }
+        pasoIdx++
+        if (pasoIdx < pasos.size) cargarPaso(store) else finalizar(store)
     }
 
     private fun finalizar(store: Store) {

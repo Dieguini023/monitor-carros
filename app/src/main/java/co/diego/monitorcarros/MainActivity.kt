@@ -892,7 +892,7 @@ class MainActivity : AppCompatActivity() {
         segmento.visibility = View.GONE
         cargarPaso()
         reloj.removeCallbacksAndMessages(null)
-        reloj.postDelayed({ if (modoRevision) terminarRevision() }, 90_000)
+        reloj.postDelayed({ if (modoRevision) terminarRevision() }, 150_000)
     }
 
     private fun mostrarCargando() {
@@ -924,13 +924,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var bajadas = 0
+    private val acumCY = LinkedHashMap<String, JSONObject>()
+    private var sinNuevosCY = 0
+
+    /** Lee, baja una pantalla, vuelve a leer… hasta que no aparezcan más carros (máx. 25 paradas). */
+    private fun recorrerCarroYa(paso: Paso) {
+        if (!modoRevision || pasos.getOrNull(pasoIdx) != paso) return
+        web.evaluateJavascript(paso.js) { res ->
+            val n = Fuentes.juntar(acumCY, res)
+            sinNuevosCY = if (n == 0) sinNuevosCY + 1 else 0
+            bajadas++
+            web.evaluateJavascript(Fuentes.JS_PASITO) { fin ->
+                val alFinal = fin == "true"
+                if (bajadas < 26 && !(alFinal && sinNuevosCY >= 2) && sinNuevosCY < 4) {
+                    handler.postDelayed({ recorrerCarroYa(paso) }, 900)
+                } else {
+                    terminarPaso(paso, JSONArray(acumCY.values.toList()))
+                }
+            }
+        }
+    }
 
     private fun analizarPaso() {
         val paso = pasos.getOrNull(pasoIdx) ?: return
-        if (paso.nombre == "CarroYa" && bajadas < 4) {
-            bajadas++
-            web.evaluateJavascript(Fuentes.JS_BAJAR, null)
-            handler.postDelayed({ analizarPaso() }, 1500)
+        if (paso.nombre == "CarroYa" && bajadas == 0) {
+            bajadas = 1
+            acumCY.clear()
+            sinNuevosCY = 0
+            web.evaluateJavascript(Fuentes.JS_ARRIBA, null)
+            handler.postDelayed({ recorrerCarroYa(paso) }, 800)
             return
         }
         web.evaluateJavascript(paso.js) { res ->
@@ -951,7 +973,13 @@ class MainActivity : AppCompatActivity() {
                     store.diagnostico = "Página sin resultados (${paso.nombre}):\n$t"
                 }
             }
-            if (paso.nombre == "CarroYa") {
+            terminarPaso(paso, arr)
+        }
+    }
+
+    private fun terminarPaso(paso: Paso, arr: JSONArray) {
+        run {
+            if (paso.nombre == "CarroYa" && arr.length() < 5) {
                 web.evaluateJavascript(Fuentes.JS_TEXTO) { tx ->
                     val t = try { JSONTokener(tx).nextValue() as String } catch (e: Exception) { "" }
                     store.diagnostico = store.diagnostico + "\n\nTexto de CarroYa (leí ${arr.length()}):\n" + t
