@@ -241,6 +241,13 @@ class Store(ctx: Context) {
         fichas().filter { it.optString("id").startsWith("FBH") }.forEach { quitarFicha(it.optString("id")) }
     }
 
+    /** Una vez: quita los de Marketplace pasados en las pruebas de hoy (algunos con código equivocado). */
+    fun limpiarPruebaMarketplace2() {
+        if (p.getBoolean("fbLimpio253", false)) return
+        p.edit().putBoolean("fbLimpio253", true).commit()
+        fichas().filter { it.optString("f") == "Marketplace" && it.optLong("d") >= 1797523200000L }.forEach { quitarFicha(it.optString("id")) }
+    }
+
     fun reiniciarCarroYaUnaVez() {
         if (p.getBoolean("cyReiniciado233", false)) return
         p.edit().remove("vistosCY").putBoolean("cyReiniciado233", true).commit()

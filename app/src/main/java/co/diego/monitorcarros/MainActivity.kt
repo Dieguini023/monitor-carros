@@ -133,6 +133,7 @@ class MainActivity : AppCompatActivity() {
         }
         store.reiniciarCarroYaUnaVez()
         store.limpiarPruebaMarketplace()
+        store.limpiarPruebaMarketplace2()
         if (!store.migrado06) {
             store.intervalo = 30
             Programador.programar(this)
@@ -795,10 +796,7 @@ class MainActivity : AppCompatActivity() {
             var h=(el.outerHTML||'').substring(0,30000);
             var m=h.match(new RegExp(RX.source,'g'));
             if(m){ var u=m.map(function(x){return x.match(RX)[1];}).filter(function(v,i,s){return s.indexOf(v)===i;}); return u.length===1?u[0]:(u.length>1?'MULTI':''); }
-            var ids=[];
-            var todos=[el].concat(Array.prototype.slice.call(el.querySelectorAll('*'),0,300));
-            todos.forEach(function(n){ if(!n.attributes) return; for(var k=0;k<n.attributes.length;k++){ var a=n.attributes[k]; if(a.name==='class'||a.name==='style'||a.name==='src') continue; var mm=(a.value||'').match(/(?:item|listing|target_id|id)\D{0,12}(\d{14,18})/i)||(/^\d{14,18}$/.test(a.value)?[0,a.value]:null); if(mm&&ids.indexOf(mm[1])<0) ids.push(mm[1]); } });
-            return ids.length===1?ids[0]:(ids.length>1?'MULTI':'');
+            return '';
           }
           function datos(el,id){
             var img=el.querySelector('img');
@@ -813,12 +811,15 @@ class MainActivity : AppCompatActivity() {
               if(!t && l.length>3 && !/^\$/.test(l) && !/^(GRATIS|Publicidad)$/i.test(l)){ t=l; return; }
               if(!loc && l!==t && /,/.test(l)) loc=l;
             });
-            var alt=img?(img.getAttribute('alt')||''):'';
-            var am=alt.match(/^(.*?)\s+for sale\s*-\s*(?:Used|New|Usado|Nuevo)?\s*-?\s*\$\s?([\d\s.,\u00a0\u202f]+)\s+in\s+(.*)$/i)||alt.match(/^(.*?)\s+en venta\s*-.*?\$\s?([\d\s.,\u00a0\u202f]+)\s+en\s+(.*)$/i);
+            var cands=[]; el.querySelectorAll('img').forEach(function(im){ if(im.getAttribute('alt')) cands.push(im.getAttribute('alt')); }); lab.forEach(function(x){cands.push(x);});
+            var alt=''; cands.forEach(function(c){ if(!alt && /(for sale|en venta)/i.test(c)) alt=c.replace(/\s+/g,' ').trim(); });
+            if(alt){ el.querySelectorAll('img').forEach(function(im){ if((im.getAttribute('alt')||'').replace(/\s+/g,' ').trim()===alt) img=im; }); }
+            var am=alt.match(/^(.*?)\s+for sale\s*-\s*(?:Used|New|Usado|Nuevo)?\s*-?\s*\$\s?([\d\s.,\u00a0\u202f]+)\s+in\s+([\s\S]*)$/i)||alt.match(/^(.*?)\s+en venta\s*-.*?\$\s?([\d\s.,\u00a0\u202f]+)\s+en\s+(.*)$/i);
             if(am){
               var tt=am[1].replace(/\+/g,' ').replace(/\s+/g,' ').trim();
               var ym=tt.match(/^(19[5-9]\d|20[0-4]\d)\s+(.*)$/); if(ym){ tt=ym[2].replace(new RegExp('\\b'+ym[1]+'\\b','g'),'').replace(/\s+/g,' ').trim()+' '+ym[1]; }
-              t=tt; if(!p){ var dg2=am[2].replace(/\D/g,''); if(dg2) p=miles(dg2); } loc=am[3].trim(); km=ym?ym[1]:km;
+              tt=tt.replace(/\s*[-–]\s*\$[\s\S]*$/,'').trim(); if(!ym){ var y2=tt.match(/\b(19[5-9]\d|20[0-4]\d)\b/); if(y2) km=y2[1]; }
+              t=tt; if(!p){ var dg2=am[2].replace(/\D/g,''); if(dg2) p=miles(dg2); } loc=am[3].trim(); if(ym) km=ym[1];
             }
             var u= id ? 'https://www.facebook.com/marketplace/item/'+id+'/' : '';
             return {id:id?'FB'+id:'',t:t,p:p,u:u,img:img?(img.currentSrc||img.src):'',a:km,l:loc};
