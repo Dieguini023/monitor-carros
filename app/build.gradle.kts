@@ -10,8 +10,8 @@ android {
         applicationId = "co.diegomunoz.alertascarros"
         minSdk = 26
         targetSdk = 34
-        versionCode = 36
-        versionName = "2.5.1"
+        versionCode = 37
+        versionName = "2.5.2"
     }
     signingConfigs {
         getByName("debug") {

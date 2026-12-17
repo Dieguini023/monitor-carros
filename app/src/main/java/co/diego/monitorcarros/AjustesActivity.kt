@@ -80,6 +80,7 @@ class AjustesActivity : AppCompatActivity() {
         val etSecret = campo("Secret Key (opcional)", store.clientSecret)
         val etDepto = campo("Departamento", store.departamento)
         val etCiudades = campo("Ciudades (separadas por coma; la primera se usa para Marketplace)", store.ciudades)
+        val etRadio = campo("Distancia para Marketplace (km, ej. 20, 40, 60, 100)", store.radioKm.toString(), true)
         val etMin = campo("Precio mínimo", store.precioMin.toString(), true)
         val etMax = campo("Precio máximo", store.precioMax.toString(), true)
         val etIntervalo = campo("Recordatorio / revisión automática cada (minutos; 0 = apagado)", store.intervalo.toString(), true)
@@ -98,6 +99,7 @@ class AjustesActivity : AppCompatActivity() {
         val etHasta = campo("Recordatorio hasta la hora (1-24)", store.horaFin.toString(), true)
 
         boton("Guardar") {
+            store.radioKm = (etRadio.text.toString().toIntOrNull() ?: 40).coerceIn(1, 500)
             store.anioDesde = etAnioDesde.text.toString().toIntOrNull() ?: 0
             store.anioHasta = etAnioHasta.text.toString().toIntOrNull() ?: 0
             store.marcasSi = etMarcasSi.text.toString().trim()

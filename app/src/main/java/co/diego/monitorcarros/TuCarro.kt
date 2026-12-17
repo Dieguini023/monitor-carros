@@ -33,7 +33,7 @@ object TuCarro {
     fun marketplace(store: Store): String {
         val ciudad = store.ciudades.split(",").map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: "bucaramanga"
         return "https://www.facebook.com/marketplace/${slug(ciudad)}/vehicles" +
-            "?minPrice=${store.precioMin}&maxPrice=${store.precioMax}&sortBy=creation_time_descend&exact=false"
+            "?minPrice=${store.precioMin}&maxPrice=${store.precioMax}&sortBy=creation_time_descend&exact=false&radius=${store.radioKm}"
     }
 
     fun urlTodos(store: Store): String =

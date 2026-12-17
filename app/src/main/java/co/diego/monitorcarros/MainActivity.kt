@@ -132,6 +132,7 @@ class MainActivity : AppCompatActivity() {
             store.migrado05 = true
         }
         store.reiniciarCarroYaUnaVez()
+        store.limpiarPruebaMarketplace()
         if (!store.migrado06) {
             store.intervalo = 30
             Programador.programar(this)
@@ -812,6 +813,13 @@ class MainActivity : AppCompatActivity() {
               if(!t && l.length>3 && !/^\$/.test(l) && !/^(GRATIS|Publicidad)$/i.test(l)){ t=l; return; }
               if(!loc && l!==t && /,/.test(l)) loc=l;
             });
+            var alt=img?(img.getAttribute('alt')||''):'';
+            var am=alt.match(/^(.*?)\s+for sale\s*-\s*(?:Used|New|Usado|Nuevo)?\s*-?\s*\$\s?([\d\s.,\u00a0\u202f]+)\s+in\s+(.*)$/i)||alt.match(/^(.*?)\s+en venta\s*-.*?\$\s?([\d\s.,\u00a0\u202f]+)\s+en\s+(.*)$/i);
+            if(am){
+              var tt=am[1].replace(/\+/g,' ').replace(/\s+/g,' ').trim();
+              var ym=tt.match(/^(19[5-9]\d|20[0-4]\d)\s+(.*)$/); if(ym){ tt=ym[2].replace(new RegExp('\\b'+ym[1]+'\\b','g'),'').replace(/\s+/g,' ').trim()+' '+ym[1]; }
+              t=tt; if(!p){ var dg2=am[2].replace(/\D/g,''); if(dg2) p=miles(dg2); } loc=am[3].trim(); km=ym?ym[1]:km;
+            }
             var u= id ? 'https://www.facebook.com/marketplace/item/'+id+'/' : '';
             return {id:id?'FB'+id:'',t:t,p:p,u:u,img:img?(img.currentSrc||img.src):'',a:km,l:loc};
           }
@@ -850,9 +858,10 @@ class MainActivity : AppCompatActivity() {
               var d=datos(tarjeta,id);
               if(!id){
                 sinId++;
-                var base=(d.img||'')+'|'+d.p+'|'+d.t; var hs=0; for(var c=0;c<base.length;c++){hs=(hs*31+base.charCodeAt(c))|0;}
+                var base=d.p+'|'+d.t; var hs=0; for(var c=0;c<base.length;c++){hs=(hs*31+base.charCodeAt(c))|0;}
                 d.id='FBH'+Math.abs(hs);
-                d.u='https://www.facebook.com/marketplace/search/?query='+encodeURIComponent(d.t||'carro');
+                var cm=location.pathname.match(/marketplace\/([^\/]+)/); var city=(cm&&['item','search','category','you'].indexOf(cm[1])<0)?cm[1]+'/':'';
+                d.u='https://www.facebook.com/marketplace/'+city+'search/?query='+encodeURIComponent((d.t||'carro').replace(/\s(19|20)\d\d$/,''))+(d.p?'&minPrice='+d.p.replace(/\D/g,'')+'&maxPrice='+d.p.replace(/\D/g,''):'');
               }
               if(vistos[d.id]) return; vistos[d.id]=1;
               out.push(d);

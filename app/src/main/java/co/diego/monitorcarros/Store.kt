@@ -227,6 +227,20 @@ class Store(ctx: Context) {
         set(v) = put("diagnostico", v.take(6000))
 
     /** v2.3.3: CarroYa empieza de cero (la primera lectura de prueba solo tomó 1 carro). */
+    /** Distancia de búsqueda en Marketplace (km). */
+    var radioKm: Int
+        get() = p.getInt("radioKm", 40)
+        set(v) {
+            p.edit().putInt("radioKm", v).apply()
+        }
+
+    /** Una vez: quita los de Marketplace de la prueba 2.5.1 (nombres con "for sale") para volverlos a pasar bien. */
+    fun limpiarPruebaMarketplace() {
+        if (p.getBoolean("fbLimpio252", false)) return
+        p.edit().putBoolean("fbLimpio252", true).commit()
+        fichas().filter { it.optString("id").startsWith("FBH") }.forEach { quitarFicha(it.optString("id")) }
+    }
+
     fun reiniciarCarroYaUnaVez() {
         if (p.getBoolean("cyReiniciado233", false)) return
         p.edit().remove("vistosCY").putBoolean("cyReiniciado233", true).commit()
